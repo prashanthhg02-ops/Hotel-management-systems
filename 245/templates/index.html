@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Harbor House | Hotel management</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="{{ url_for('dashboard') }}"><span class="brand-mark">H</span><span>harbor house<small>HOTEL MANAGEMENT</small></span></a>
+    <p class="nav-label">WORKSPACE</p>
+    <a class="nav-item active" href="#overview"><span>▦</span> Overview</a>
+    <a class="nav-item" href="#reservations"><span>▤</span> Reservations</a>
+    <a class="nav-item" href="#rooms"><span>⌂</span> Rooms</a>
+    <a class="nav-item" href="#guests"><span>♙</span> Guests</a>
+    <div class="sidebar-bottom"><span class="avatar">HH</span><span>Front desk<small>Property manager</small></span></div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar"><div><span class="eyebrow">PROPERTY OVERVIEW</span><h1>Good day, team <span class="wave">✳</span></h1></div><div class="today">{{ today }}</div></header>
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}<div class="messages">{% for category, message in messages %}<div class="message {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}
+    {% endwith %}
+
+    <section id="overview">
+      <div class="stats">
+        <article class="stat-card"><span class="stat-icon blue">⌂</span><span class="stat-label">Total rooms</span><strong>{{ stats.rooms }}</strong><small>Across all room types</small></article>
+        <article class="stat-card"><span class="stat-icon green">✓</span><span class="stat-label">Available today</span><strong>{{ stats.available }}</strong><small>Ready for a stay now</small></article>
+        <article class="stat-card"><span class="stat-icon violet">♙</span><span class="stat-label">Registered guests</span><strong>{{ stats.guests }}</strong><small>In your guest book</small></article>
+        <article class="stat-card"><span class="stat-icon amber">▤</span><span class="stat-label">Active reservations</span><strong>{{ stats.active }}</strong><small>Reserved or checked in</small></article>
+      </div>
+    </section>
+
+    <section class="panel" id="reservations">
+      <div class="panel-heading"><div><span class="eyebrow">FRONT DESK</span><h2>Reservations</h2></div><span class="count">{{ reservations|length }} total</span></div>
+      {% if reservations %}
+      <div class="table-wrap"><table>
+        <thead><tr><th>GUEST / ROOM</th><th>STAY</th><th>STATUS</th><th>TOTAL / DUE</th><th>ACTIONS</th></tr></thead>
+        <tbody>
+        {% for reservation in reservations %}
+          <tr>
+            <td><strong>{{ reservation.guest_name }}</strong><small>Room {{ reservation.room_number }} · {{ reservation.room_type }}</small></td>
+            <td>{{ reservation.check_in }}<small>to {{ reservation.check_out }}</small></td>
+            <td><span class="badge {{ reservation.status|replace('_', '-') }}">{{ reservation.status|replace('_', ' ') }}</span></td>
+            <td><strong>{{ reservation.total|money }}</strong><small>Due {{ (reservation.total - reservation.paid)|money }}</small></td>
+            <td class="actions">
+              {% if reservation.status == 'reserved' %}
+                <form method="post" action="{{ url_for('update_reservation', reservation_id=reservation.id, action='check-in') }}"><button class="link-button" type="submit">Check in</button></form>
+                <form method="post" action="{{ url_for('update_reservation', reservation_id=reservation.id, action='cancel') }}"><button class="link-button danger-text" type="submit">Cancel</button></form>
+              {% elif reservation.status == 'checked_in' %}
+                <form method="post" action="{{ url_for('update_reservation', reservation_id=reservation.id, action='check-out') }}"><button class="link-button" type="submit">Check out</button></form>
+              {% endif %}
+              {% if reservation.status != 'cancelled' and reservation.total > reservation.paid %}
+                <form class="inline-payment" method="post" action="{{ url_for('add_payment', reservation_id=reservation.id) }}">
+                  <input aria-label="Payment amount" name="amount" type="number" min="0.01" step="0.01" max="{{ '%.2f'|format(reservation.total - reservation.paid) }}" placeholder="Amount" required>
+                  <select aria-label="Payment method" name="method"><option>Card</option><option>Cash</option><option>Bank transfer</option></select>
+                  <button class="link-button" type="submit">Pay</button>
+                </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% endfor %}
+        </tbody>
+      </table></div>
+      {% else %}<div class="empty-state">No reservations yet. Create one below to get started.</div>{% endif %}
+    </section>
+
+    <div class="management-grid">
+      <section class="panel" id="rooms">
+        <div class="panel-heading"><div><span class="eyebrow">PROPERTY</span><h2>Rooms</h2></div><span class="count">{{ rooms|length }} rooms</span></div>
+        <div class="room-list">
+          {% for room in rooms %}<div class="room-item"><span class="room-number">{{ room.number }}</span><span class="room-info"><strong>{{ room.room_type }}</strong><small>{{ room.rate|money }} / night</small></span><span class="badge {{ room.status }}">{{ room.status }}</span><form method="post" action="{{ url_for('toggle_room_maintenance', room_id=room.id) }}"><button class="link-button" type="submit">{% if room.status == 'available' %}Maintenance{% else %}Reopen{% endif %}</button></form></div>
+          {% else %}<div class="empty-state">Add your first room below.</div>{% endfor %}
+        </div>
+        <form class="form-grid" method="post" action="{{ url_for('add_room') }}">
+          <label>Room number<input name="number" placeholder="e.g. 204" required></label>
+          <label>Room type<select name="room_type"><option>Standard</option><option>Deluxe</option><option>Suite</option><option>Twin</option></select></label>
+          <label class="full">Nightly rate<input name="rate" type="number" min="0.01" step="0.01" placeholder="125.00" required></label>
+          <button class="primary-button full" type="submit">Add room</button>
+        </form>
+      </section>
+
+      <section class="panel" id="guests">
+        <div class="panel-heading"><div><span class="eyebrow">DIRECTORY</span><h2>Guests</h2></div><span class="count">{{ guests|length }} guests</span></div>
+        <div class="guest-list">
+          {% for guest in guests %}<div class="guest-item"><span class="guest-avatar">{{ guest.name[:1]|upper }}</span><span><strong>{{ guest.name }}</strong><small>{{ guest.email }} · {{ guest.phone }}</small></span></div>
+          {% else %}<div class="empty-state">Add a guest to make a reservation.</div>{% endfor %}
+        </div>
+        <form class="form-grid" method="post" action="{{ url_for('add_guest') }}">
+          <label class="full">Full name<input name="name" placeholder="Guest name" required></label>
+          <label class="full">Email<input name="email" type="email" placeholder="guest@example.com" required></label>
+          <label class="full">Phone<input name="phone" type="tel" placeholder="+1 555 0100" required></label>
+          <button class="primary-button full" type="submit">Add guest</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="panel new-booking">
+      <div class="panel-heading"><div><span class="eyebrow">NEW STAY</span><h2>Create a reservation</h2></div></div>
+      {% if rooms and guests %}
+      <form class="booking-form" method="post" action="{{ url_for('add_reservation') }}">
+        <label>Guest<select name="guest_id" required>{% for guest in guests %}<option value="{{ guest.id }}">{{ guest.name }}</option>{% endfor %}</select></label>
+        <label>Room<select name="room_id" required>{% for room in rooms if room.status == 'available' %}<option value="{{ room.id }}">Room {{ room.number }} · {{ room.room_type }} ({{ room.rate|money }}/night)</option>{% endfor %}</select></label>
+        <label>Check-in<input name="check_in" type="date" min="{{ today }}" value="{{ today }}" required></label>
+        <label>Check-out<input name="check_out" type="date" min="{{ today }}" required></label>
+        <button class="primary-button" type="submit">Create reservation</button>
+      </form>
+      {% else %}<div class="empty-state">Add at least one room and one guest before creating a reservation.</div>{% endif %}
+    </section>
+    <footer>Harbor House · Hotel management dashboard</footer>
+  </main>
+</body>
+</html>
